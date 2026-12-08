@@ -61,7 +61,7 @@ class Manager:
             now = perf_counter()
             job = min(self.pending.values(), key=lambda j: rank(
                 self.schedule.policy, j.record.estimated_work, j.record.arrived,
-                j.sequence, now, self.schedule.aging_rate))
+                j.sequence, now, self.schedule.aging_rate, self.schedule.alpha))
             rec = job.record
             del self.pending[rec.id]
             rec.policy = self.schedule.policy
@@ -132,7 +132,12 @@ class Manager:
             self._finish(self.pending.pop(key), State.CANCELLED)
             return True
         if key in self.active:
-            return self.active[key][1].cancel()
+            task = self.active[key][1]
+            if task.done():
+                return False
+            if not task.cancelling():
+                task.cancel()
+            return True
         return False
 
     async def shutdown(self) -> None:
@@ -160,4 +165,6 @@ class Manager:
                 "latency_s": {f"p{p}": quantile(latencies, p / 100) for p in (50, 95, 99)},
                 "queue_p95_s": quantile([r.started - r.queued for r in completed], .95),
                 "ttft_p95_s": quantile([r.first - r.arrived for r in completed if r.first is not None], .95),
-                "sample_completed": len(completed)}
+                "sample_completed": len(completed),
+                "measurement_windows": {"counts": "process lifetime",
+                                        "latency_and_tokens": "last 2048 terminal records, successful subset"}}

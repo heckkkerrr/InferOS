@@ -94,11 +94,12 @@ def scheduler():
     a.metric("Occupied slots", f"{state['active']} / {state['slots']}")
     b.metric("Pending requests", f"{state['pending']} / {state['capacity']}")
     with st.form("policy"):
-        choices = ["fifo", "sejf", "aging"]
+        choices = ["fifo", "sejf", "aging", "adaptive"]
         policy = st.selectbox("Admission policy", choices, index=choices.index(state["policy"]))
         rate = st.number_input("Aging rate (work units per second)", .01, 10000., float(state["aging_rate"]))
+        alpha = st.number_input("Adaptive alpha (per second)", .01, 10000., float(state.get("alpha", 1)))
         if st.form_submit_button("Apply policy"):
-            httpx.post(API + "/scheduler/config", json={"policy": policy, "aging_rate": rate},
+            httpx.post(API + "/scheduler/config", json={"policy": policy, "aging_rate": rate, "alpha": alpha},
                        trust_env=False).raise_for_status()
             st.rerun()
     st.subheader("Recent admissions")
@@ -114,13 +115,14 @@ def benchmarks():
         count = a.number_input("Requests per trial", 1, 500, 12)
         concurrency = b.number_input("Client concurrency", 1, 64, 4)
         trials = c.number_input("Trials per policy", 1, 10, 2)
-        workload = a.selectbox("Workload", ["mixed", "short-prompts", "long-prompts", "short-generations", "long-generations"])
+        workload = a.selectbox("Workload", ["mixed", "short-heavy", "long-heavy", "bursty", "sustained-overload",
+                                           "short-prompts", "long-prompts", "short-generations", "long-generations"])
         arrival = b.selectbox("Arrivals", ["burst", "fixed", "poisson"])
         rate = c.number_input("Arrival rate (requests / s)", .1, 1000., 5.)
         cap = a.number_input("Maximum tokens", 1, 1024, 48)
         seed = b.number_input("Trace seed", 0, 2147483647, 42)
         warm = c.number_input("Warm-ups per trial", 0, 50, 1)
-        if st.form_submit_button("Compare all three policies", type="primary"):
+        if st.form_submit_button("Compare all four policies", type="primary"):
             with st.spinner("Running trials on the local API"):
                 asyncio.run(run(Experiment(count=count, concurrency=concurrency, trials=trials,
                                       workload=workload, arrival=arrival, rate=rate, max_tokens=cap,

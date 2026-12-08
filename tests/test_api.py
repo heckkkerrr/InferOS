@@ -48,3 +48,7 @@ async def test_scheduler_api(client):
     assert (await client.post("/scheduler/config", json={"policy": "aging"})).json()["policy"] == "aging"
     assert (await client.post("/scheduler/config", json={"policy": "random"})).status_code == 422
     assert (await client.get("/requests/missing")).status_code == 404
+    response = await client.post("/scheduler/config", json={"policy": "adaptive", "alpha": 2})
+    assert response.json()["alpha"] == 2
+    assert (await client.get("/scheduler/status")).json()["policy"] == "adaptive"
+    assert (await client.post("/scheduler/config", json={"policy": "adaptive", "alpha": 0})).status_code == 422

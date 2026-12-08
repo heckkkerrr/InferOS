@@ -1,6 +1,8 @@
 # InferOS
 
-InferOS is a local LLM serving lab for measuring how admission order affects the people sharing one GPU. A short request can spend most of its lifetime waiting behind a long generation. This project makes that wait visible and replays the same workload under FIFO, shortest estimated job first and aging-based priority.
+The engineering audit adds adaptive admission, stronger disconnect cleanup, validated backend measurements, and four-policy comparisons across five workload categories. See [the audit report](docs/engineering_audit.md) for verified changes, measured results and remaining limits.
+
+InferOS is a local LLM serving lab for measuring how admission order affects the people sharing one GPU. A short request can spend most of its lifetime waiting behind a long generation. This project makes that wait visible and replays the same workload under FIFO, shortest estimated job first, aging-based priority and adaptive admission.
 
 ```mermaid
 flowchart LR

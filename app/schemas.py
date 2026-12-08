@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.core.lifecycle import Record
 
-Policy = Literal["fifo", "sejf", "aging"]
+Policy = Literal["fifo", "sejf", "aging", "adaptive"]
 
 
 class Generate(BaseModel):
@@ -28,6 +28,7 @@ class Schedule(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     policy: Policy
     aging_rate: float = Field(16, gt=0, le=10000)
+    alpha: float = Field(1, gt=0, le=10000)
 
 
 @dataclass

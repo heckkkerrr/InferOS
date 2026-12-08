@@ -19,7 +19,7 @@ from app.metrics.statistics import quantile
 from app.schemas import Generate
 from benchmarks.workload import Experiment, fingerprint, make_trace
 
-POLICIES = ("fifo", "sejf", "aging")
+POLICIES = ("fifo", "sejf", "aging", "adaptive")
 
 
 def write_json(path: Path, obj) -> None:
@@ -39,6 +39,10 @@ async def measured_request(client: httpx.AsyncClient, spec: Generate) -> dict:
             status = response.status_code
             if status != 200:
                 error = f"HTTP {status}"
+                await response.aread()
+                detail = response.json().get("detail")
+                if isinstance(detail, dict):
+                    rec = detail
             else:
                 event = None
                 async for line in response.aiter_lines():
@@ -64,12 +68,16 @@ async def trial(client, items, concurrency):
 
     async def worker():
         for index, (planned, spec) in iterator:
-            await asyncio.sleep(max(0, clock + planned - perf_counter()))
+            deadline = clock + planned
+            while (remaining := deadline - perf_counter()) > 0:
+                await asyncio.sleep(remaining)
             sent = perf_counter() - clock
             row = await measured_request(client, spec)
             results.append(dict(row, index=index, scheduled_s=planned, sent_s=sent,
                                 max_tokens=spec.max_tokens, prompt_chars=len(spec.prompt)))
-    await asyncio.gather(*(worker() for _ in range(min(concurrency, len(items)))))
+    async with asyncio.TaskGroup() as group:
+        for _ in range(min(concurrency, len(items))):
+            group.create_task(worker())
     return sorted(results, key=lambda r: r["index"]), perf_counter() - clock
 
 
@@ -81,6 +89,11 @@ def summarize(rows, duration):
                  for r in good if r["record"]["latency_s"] > 0]
     counts = [r["record"]["output_tokens"] for r in good]
     return {"completed": len(good), "count": len(rows), "window_s": duration, "rps": len(good) / duration,
+            "rejected": sum(r.get("http_status") == 429 for r in rows),
+            "failed": sum(bool(r["error"]) and r.get("http_status") != 429 for r in rows),
+            "send_delay_p95_s": quantile([r["sent_s"] - r["scheduled_s"] for r in rows if "sent_s" in r], .95),
+            "scheduled_latency_p95_s": quantile([r["client_latency_s"] + r["sent_s"] - r["scheduled_s"]
+                                                for r in good if "sent_s" in r], .95),
             "output_tps_wall": sum(counts) / duration if counts and None not in counts else None,
             "client_p50_s": quantile(times, .5), "client_p95_s": quantile(times, .95),
             "client_p99_s": quantile(times, .99), "queue_p95_s": quantile(waits, .95),
@@ -142,7 +155,7 @@ async def compare(config: Experiment, url: str, root: Path) -> Path:
             for repeat in range(config.trials):
                 rotation = repeat % len(POLICIES)
                 for policy in POLICIES[rotation:] + POLICIES[:rotation]:
-                    change = {"policy": policy, "aging_rate": config.aging_rate}
+                    change = {"policy": policy, "aging_rate": config.aging_rate, "alpha": config.alpha}
                     (await client.post("/scheduler/config", json=change)).raise_for_status()
                     for i in range(config.warmup):
                         warm = await measured_request(client, items[i % len(items)][1])
@@ -169,8 +182,10 @@ async def compare(config: Experiment, url: str, root: Path) -> Path:
                     try:
                         rows, duration = await trial(client, items, config.concurrency)
                     finally:
+                        ended = datetime.now(timezone.utc).isoformat()
                         stop.set()
                         await collector
+                    samples = {key: sample for key, sample in samples.items() if key <= ended}
                     if any(r["record"].get("policy", policy) != policy for r in rows):
                         raise RuntimeError("Admission policy changed during the measured trial")
                     result = dict(policy=policy, trial=repeat + 1, **summarize(rows, duration))
@@ -178,7 +193,7 @@ async def compare(config: Experiment, url: str, root: Path) -> Path:
                     write_json(out / f"{policy}-{repeat + 1}.json", {"rows": rows, "gpu": list(samples.values()),
                                                                      "started_utc": started, "result": result})
         finally:
-            (await client.post("/scheduler/config", json={k: original[k] for k in ("policy", "aging_rate")})).raise_for_status()
+            (await client.post("/scheduler/config", json={k: original[k] for k in ("policy", "aging_rate", "alpha") if k in original})).raise_for_status()
     from benchmarks.plots import plot
     plot(out, summary)
     write_json(out / "summary.json", summary)
@@ -190,7 +205,7 @@ def main():
     defaults = Experiment()
     for name in ("count", "concurrency", "trials", "warmup", "seed", "max_tokens"):
         parser.add_argument("--" + name.replace("_", "-"), type=int, default=getattr(defaults, name))
-    for name in ("rate", "aging_rate"):
+    for name in ("rate", "aging_rate", "alpha"):
         parser.add_argument("--" + name.replace("_", "-"), type=float, default=getattr(defaults, name))
     parser.add_argument("--arrival", choices=["burst", "fixed", "poisson"], default="burst")
     parser.add_argument("--workload", default=defaults.workload)

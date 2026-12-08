@@ -1,5 +1,7 @@
 # Technical explanations
 
+Adaptive admission uses estimated_work / (1 + alpha × waiting_seconds) in app/core/scheduler.py. The same estimate used by SEJF supplies a proxy for service duration. Alpha determines how strongly waiting changes priority. The manager and simulator both call this function, and tests/test_audit.py checks equal costs, growing waits, long-job eligibility and configuration changes. llama.cpp retains ownership of token-level execution. The audit compares this policy using the same traces as FIFO, SEJF and linear aging.
+
 This guide follows a request from tokenization to client delivery. The middle column identifies the owner and the relevant source boundary. The last column proposes a measurement that can distinguish the concept from nearby effects.
 
 | Concept and significance | Where it happens in InferOS | How to examine it |

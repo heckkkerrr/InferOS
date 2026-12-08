@@ -1,5 +1,6 @@
 # InferOS interview guide
 
+
 ### Request ownership
 
 1. **Where does InferOS make its scheduling decision?** When an application slot opens, the manager ranks pending requests and dispatches one upstream stream. llama.cpp subsequently decides how to execute tokens and form batches.
@@ -56,3 +57,8 @@
 43. **How is client disconnect tested?** A test starts an ephemeral Uvicorn server on TCP, opens streams and closes the active client early. It polls for CANCELLED and verifies that active and pending counts reach zero.
 44. **Could you scale this design to multiple API workers?** Each worker currently owns separate state. Global scheduling would require a shared admission owner, coherent cancellation routing and a scheme for recovering ownership after failure.
 45. **What would you improve first with more data?** Fit an interpretable prefill/decode cost model to observed request durations, validate it on held-out traces, and evaluate worst-case waits as well as latency and throughput.
+
+46. **How does adaptive admission differ from linear aging?** It divides estimated work by one plus alpha times wait. Long jobs gain priority as they wait, with a size-dependent relative improvement. It uses the existing cap and prompt-length estimate and no future outcome.
+47. **Does adaptive guarantee better latency?** A policy can lower median wait while increasing upper-tail latency. Matched deterministic traces and live trials measure this tradeoff. Alpha is a workload-sensitive parameter.
+48. **Can adaptive starve jobs?** Under finite positive bounded costs and continuing service, an old request eventually outranks fresh arrivals. That condition alone supplies no deadline because existing waiters also gain priority and service can stall.
+49. **What did the audit find about disconnects?** An error while sending response headers can occur before the generator's cleanup starts. Response-level cleanup now cancels the admitted job on every ASGI exit.

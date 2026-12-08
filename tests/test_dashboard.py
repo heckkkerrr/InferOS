@@ -36,6 +36,6 @@ def test_dashboard_can_execute_and_export():
     assert not app.exception and not app.error
     saved = next(widget.value for widget in app.selectbox if widget.label == "Saved experiment")
     assert saved["config"]["count"] == 1
-    assert {row["policy"] for row in saved["trials"]} == {"fifo", "sejf", "aging"}
+    assert {row["policy"] for row in saved["trials"]} == {"fifo", "sejf", "aging", "adaptive"}
     assert all(row["completed"] == 1 for row in saved["trials"])
     assert app.get("download_button")

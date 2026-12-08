@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 def plot(folder: Path, summary: dict) -> None:
     figure, axes = plt.subplots(2, 3, figsize=(14, 8), layout="constrained")
     latency, queue, speed, memory, fairness, errors = axes.flat
-    for policy, color in zip(("fifo", "sejf", "aging"), ("#2166ac", "#b35806", "#17845d")):
+    for policy, color in zip(("fifo", "sejf", "aging", "adaptive"), ("#2166ac", "#b35806", "#17845d", "#8054ad")):
         times, waits = [], []
         group = [r for r in summary["trials"] if r["policy"] == policy]
         for trial in group:

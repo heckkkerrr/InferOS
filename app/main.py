@@ -17,6 +17,22 @@ from app.metrics.gpu_monitor import Monitor
 from app.schemas import Generate, GenerationResult, ModelList, RequestSnapshot, Schedule, SchedulerStatus
 
 
+class ManagedStream(StreamingResponse):
+    """Release admission even when sending headers fails before iteration."""
+
+    def __init__(self, *args, manager: Manager, job: Job, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.manager = manager
+        self.job = job
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            if not self.job.done.is_set():
+                self.manager.cancel(self.job.record.id)
+
+
 def create_app(settings: Settings | None = None, backend: Backend | None = None) -> FastAPI:
     config = settings or Settings.environment()
 
@@ -114,7 +130,7 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
                 if not job.done.is_set():
                     manager().cancel(job.record.id)
 
-        return StreamingResponse(events(), media_type="text/event-stream",
+        return ManagedStream(events(), manager=manager(), job=job, media_type="text/event-stream",
                                  headers={"X-Request-ID": job.record.id, "Cache-Control": "no-store"})
 
     @api.get("/requests/{request_id}", response_model=RequestSnapshot)

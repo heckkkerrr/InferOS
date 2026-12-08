@@ -24,7 +24,7 @@ Streaming and blocking generation share the same adapter and state machine. Each
 | POST /requests/{id}/cancel | 202 when cancellation is requested, 409 for finished work, 404 for unknown IDs |
 | GET /metrics | Process counters, rolling latency distributions, token coverage, sampled device history |
 | GET /scheduler/status | Queue depth, limits, current policy and recent dispatch choices |
-| POST /scheduler/config | Apply fifo, sejf or aging and a positive aging_rate. Invalid fields yield 422 |
+| POST /scheduler/config | Apply fifo, sejf, aging or adaptive, a positive aging_rate and positive alpha. Invalid fields yield 422 |
 | GET /experiment/environment | Backend identity, build, context, slots and quantization when reported |
 | GET /benchmarks/results | Latest 100 complete on-disk summaries, newest first |
 

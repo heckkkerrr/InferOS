@@ -2,6 +2,12 @@
 
 ### Protocol
 
+The current runner compares FIFO, SEJF, aging and adaptive. It records rejected attempts and their request metadata separately from other failures. It reports P95 client send delay and scheduled-to-completion latency to expose time spent waiting for a client worker. GPU samples are restricted to the measured trial window. Worker exceptions cancel and await sibling workers before restoring scheduler configuration.
+
+Additional workloads include short-heavy (80% short caps), long-heavy (20% short caps), bursty (eight arrivals every 1/rate seconds), and sustained-overload (fixed interarrival interval 1/rate). Overload requires selecting a rate above observed capacity and enough client workers. The simulator uses an infinite pending queue, so its rejected count is zero by construction.
+
+Run `python -m scripts.audit_experiments` for five deterministic simulator comparisons, or add `--live --url http://127.0.0.1:8003` for mixed, bursty and sustained-overload GPU comparisons on a dedicated API. Each simulator trace has 200 jobs, seed 42 and independent service noise. Raw trace and outcome files are saved under reports/audit.
+
 Use an idle, dedicated API and one benchmark driver at a time. Record the server build, context, native slots, model alias and quantization from the environment endpoint. The summary also contains CPU count, RAM, OS, Python, GPU identity, the API limits and all CLI settings. The validation record gives the exact GGUF digest and GPU layer setting for the reference run.
 
 One seeded generator chooses prompts, generation caps and arrival offsets. The same ordered specs and offsets are reused across policies and trials. Every spec carries temperature 0, top_p 1 and the configured seed. Use a JSON array of strings with `--dataset` to bring your own corpus. Preserve that corpus when publishing a run. A SHA-256 fingerprint covers every scheduled offset and full generation spec. Raw output files omit prompt and response bodies.
