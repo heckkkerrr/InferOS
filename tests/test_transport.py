@@ -1,10 +1,9 @@
-import asyncio
 import os
 
 import httpx
 import pytest
 
-from app.inference.base import BackendError
+from app.inference.base import BackendError, BackendInputError
 from app.inference.llama_cpp_backend import LlamaCppBackend
 from app.schemas import Generate
 
@@ -47,5 +46,17 @@ async def test_real_llama():
         chunks = [c async for c in backend.stream(Generate(prompt="Count to three.", max_tokens=12))]
         assert any(c.text for c in chunks)
         assert any(c.output_tokens is not None and c.output_tokens > 0 for c in chunks)
+    finally:
+        await backend.close()
+
+
+async def test_upstream_context_error_is_sanitized():
+    backend = LlamaCppBackend("http://localhost", "fixture", 2)
+    await backend.close()
+    backend.client = httpx.AsyncClient(base_url="http://localhost", transport=httpx.MockTransport(
+        lambda req: httpx.Response(400, json={"error": "body containing private user input"})))
+    try:
+        with pytest.raises(BackendInputError, match="^Backend rejected generation input$"):
+            await backend.generate(Generate(prompt="private"))
     finally:
         await backend.close()

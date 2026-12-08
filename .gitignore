@@ -17,5 +17,11 @@ runtime/
 reports/
 *.log
 .credentials/
+credentials*.json
+client_secret*.json
+*.pfx
+*.p12
+*.token
+.ssh/
 .aws/
 .streamlit/secrets.toml

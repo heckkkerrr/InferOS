@@ -17,6 +17,10 @@ class BackendError(Exception):
     """Message is safe for public telemetry."""
 
 
+class BackendInputError(BackendError):
+    """The backend declined the generation parameters or tokenized input."""
+
+
 class Backend(ABC):
     model: str
 

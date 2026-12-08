@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 
 import httpx
 
-from app.inference.base import Backend, BackendError, Chunk
+from app.inference.base import Backend, BackendError, BackendInputError, Chunk
 from app.schemas import Generate
 
 
@@ -40,6 +40,8 @@ class LlamaCppBackend(Backend):
                        stream=True, stream_options={"include_usage": True})
         try:
             async with self.client.stream("POST", "/v1/chat/completions", json=payload) as response:
+                if response.status_code in (400, 413, 422):
+                    raise BackendInputError("Backend rejected generation input")
                 response.raise_for_status()
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):

@@ -1,6 +1,8 @@
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from app.core.lifecycle import Record
 
 Policy = Literal["fifo", "sejf", "aging"]
 
@@ -26,3 +28,35 @@ class Schedule(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     policy: Policy
     aging_rate: float = Field(16, gt=0, le=10000)
+
+
+@dataclass
+class RequestSnapshot(Record):
+    queue_s: float | None = None
+    ttft_s: float | None = None
+    latency_s: float | None = None
+
+
+class GenerationResult(BaseModel):
+    text: str
+    request: RequestSnapshot
+
+
+class ModelList(BaseModel):
+    backend: str
+    models: list[str]
+
+
+class AdmissionDecision(BaseModel):
+    id: str
+    policy: Policy
+    estimated_work: float
+    started: float
+
+
+class SchedulerStatus(Schedule):
+    slots: int
+    capacity: int
+    active: int
+    pending: int
+    decisions: list[AdmissionDecision]

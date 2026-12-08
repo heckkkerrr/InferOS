@@ -9,7 +9,7 @@ from uuid import uuid4
 from app.config import Settings
 from app.core.lifecycle import ALLOWED, Record, State
 from app.core.scheduler import estimate, rank
-from app.inference.base import Backend, BackendError
+from app.inference.base import Backend, BackendError, BackendInputError
 from app.metrics.statistics import quantile
 from app.schemas import Generate, Schedule
 
@@ -100,7 +100,12 @@ class Manager:
             state = State.CANCELLED
         elif (error := task.exception()) is not None:
             state = State.FAILED
-            job.record.error = "Execution timeout" if isinstance(error, TimeoutError) else "Backend failure"
+            if isinstance(error, TimeoutError):
+                job.record.error = "Execution timeout"
+            elif isinstance(error, BackendInputError):
+                job.record.error = "Backend rejected generation input"
+            else:
+                job.record.error = "Backend failure"
         self._finish(job, state)
         self._dispatch()
 

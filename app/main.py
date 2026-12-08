@@ -5,7 +5,6 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.config import Settings
@@ -15,12 +14,7 @@ from app.inference.base import Backend
 from app.inference.llama_cpp_backend import LlamaCppBackend
 from app.inference.mock_backend import MockInferenceBackend
 from app.metrics.gpu_monitor import Monitor
-from app.schemas import Generate, Schedule
-
-
-class GenerationResult(BaseModel):
-    text: str
-    request: dict
+from app.schemas import Generate, GenerationResult, ModelList, RequestSnapshot, Schedule, SchedulerStatus
 
 
 def create_app(settings: Settings | None = None, backend: Backend | None = None) -> FastAPI:
@@ -59,7 +53,7 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
         info = await manager().backend.health()
         return JSONResponse(info, status_code=200 if info["available"] else 503)
 
-    @api.get("/models")
+    @api.get("/models", response_model=ModelList)
     async def models():
         info = await manager().backend.health()
         return {"models": [info["model"]] if info["available"] else [], "backend": info["backend"]}
@@ -90,7 +84,9 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
                 manager().cancel(job.record.id)
         rec = job.record
         if rec.state != State.COMPLETED:
-            status = 409 if rec.state == State.CANCELLED else 504 if rec.error == "Execution timeout" else 502
+            status = {"Execution timeout": 504, "Backend rejected generation input": 422}.get(rec.error, 502)
+            if rec.state == State.CANCELLED:
+                status = 409
             raise HTTPException(status, rec.public())
         return {"text": "".join(job.pieces), "request": rec.public()}
 
@@ -121,7 +117,7 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
         return StreamingResponse(events(), media_type="text/event-stream",
                                  headers={"X-Request-ID": job.record.id, "Cache-Control": "no-store"})
 
-    @api.get("/requests/{request_id}")
+    @api.get("/requests/{request_id}", response_model=RequestSnapshot)
     async def lookup(request_id: str):
         rec = manager().lookup(request_id)
         if rec is None:
@@ -135,11 +131,11 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
             raise HTTPException(409, "Request already finished")
         return JSONResponse({"id": request_id, "cancellation_requested": True}, status_code=202)
 
-    @api.get("/scheduler/status")
+    @api.get("/scheduler/status", response_model=SchedulerStatus)
     async def status():
         return manager().status()
 
-    @api.post("/scheduler/config")
+    @api.post("/scheduler/config", response_model=SchedulerStatus)
     async def configure(change: Schedule):
         manager().schedule = change
         return manager().status()

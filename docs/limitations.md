@@ -1,0 +1,11 @@
+# Operating limits
+
+- **Deployment.** One local process owns scheduling. Restarting clears live counters, terminal records and request lookup. HTTP clients beyond the machine, multi-worker Uvicorn, shared tenancy and durable queues require additional engineering.
+- **Scheduling.** Estimates use prompt characters and an output cap. Languages, tokenizers, EOS, prefix caching, sampling and context length can change actual service time. A policy change affects future dispatches across all clients.
+- **Resources.** The pending queue bounds accepted inference jobs. Network sockets, HTTP request body ingestion and dashboard sessions have separate lifetimes. Completed slow readers can retain their individual bounded output buffers. Graceful application shutdown cancels outstanding work.
+- **Timing.** HTTP chunks may contain partial tokens, several tokens or metadata. First text is an observable approximation of first-token delivery. Backend usage and native timing fields are optional. Measurements from different process clocks are only compared as durations.
+- **Hardware.** The monitor samples NVIDIA device 0, using total device counters. It cannot attribute GPU power or memory to a single request. Sampling can miss short bursts. WDDM per-process VRAM can be unavailable.
+- **Benchmark interpretation.** The fixture tests orchestration overhead. The simulator models deterministic service demands. Real results depend on thermal state, laptop power limits, driver, model, prompt cache, competing processes and workload. Three short trials do not establish a general policy ranking. Always inspect tail outcomes for long jobs.
+- **Model coverage.** The primary Qwen3 file was exercised. The secondary Qwen2.5 alias and file are documented for manual switching. Only one model is served at a time.
+- **Security.** Loopback services trust the local OS user and other local processes. Direct llama-server has separate CORS and access controls. Saved summaries and PNGs can reveal hardware and timing. Model weights, transient artifacts and credentials are excluded from Git.
+- **Future work.** Compare learned cost estimates against the fixed heuristic using held-out traces, test several native slots, and add a multi-tenant fairness metric once tenant identity and quotas are defined.
