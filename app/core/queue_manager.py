@@ -3,7 +3,7 @@ import logging
 from collections import Counter, OrderedDict, deque
 from contextlib import aclosing
 from dataclasses import dataclass, field
-from time import monotonic
+from time import perf_counter
 from uuid import uuid4
 
 from app.config import Settings
@@ -40,11 +40,11 @@ class Manager:
         self.decisions: deque = deque(maxlen=64)
         self.sequence = 0
         self.closed = False
-        self.began = monotonic()
+        self.began = perf_counter()
 
     def submit(self, spec: Generate) -> Job:
         self.sequence += 1
-        rec = Record(uuid4().hex, monotonic(), len(spec.prompt),
+        rec = Record(uuid4().hex, perf_counter(), len(spec.prompt),
                      estimate(len(spec.prompt), spec.max_tokens), self.schedule.policy)
         job = Job(rec, spec, self.sequence)
         if self.closed or len(self.pending) >= self.settings.capacity:
@@ -58,7 +58,7 @@ class Manager:
 
     def _dispatch(self) -> None:
         while not self.closed and self.pending and len(self.active) < self.settings.slots:
-            now = monotonic()
+            now = perf_counter()
             job = min(self.pending.values(), key=lambda j: rank(
                 self.schedule.policy, j.record.estimated_work, j.record.arrived,
                 j.sequence, now, self.schedule.aging_rate))
@@ -83,7 +83,7 @@ class Manager:
                         if size > 262144 or len(job.pieces) >= 16384:
                             raise BackendError("Backend exceeded output buffer limit")
                         if rec.first is None:
-                            rec.first = monotonic()
+                            rec.first = perf_counter()
                         job.pieces.append(chunk.text)
                         job.changed.set()
                     if chunk.output_tokens is not None:
@@ -148,7 +148,10 @@ class Manager:
         latencies = [r.ended - r.arrived for r in completed]
         return {"total": self.sequence, "counts": {s.value: self.counts[s.value] for s in State if s not in ALLOWED},
                 "active": len(self.active), "pending": len(self.pending),
-                "completed_rps": self.counts["COMPLETED"] / max(1e-9, monotonic() - self.began),
+                "completed_rps": self.counts["COMPLETED"] / max(1e-9, perf_counter() - self.began),
+                "known_output_tokens": sum(r.output_tokens for r in completed if r.output_tokens is not None),
+                "requests_with_token_counts": sum(r.output_tokens is not None for r in completed),
+                "backend_decode_tps_p50": quantile([r.backend_decode_tps for r in completed if r.backend_decode_tps is not None], .5),
                 "latency_s": {f"p{p}": quantile(latencies, p / 100) for p in (50, 95, 99)},
                 "queue_p95_s": quantile([r.started - r.queued for r in completed], .95),
                 "ttft_p95_s": quantile([r.first - r.arrived for r in completed if r.first is not None], .95),

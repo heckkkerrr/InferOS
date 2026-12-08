@@ -1,0 +1,7 @@
+[
+  "Explain the purpose of a request queue in one paragraph.",
+  "Describe how a cache can reduce repeated work.",
+  "Give an example of a latency percentile.",
+  "Compare sequential and concurrent processing.",
+  "Explain how to measure the throughput of a local inference service."
+]

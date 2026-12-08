@@ -1,6 +1,6 @@
 from dataclasses import asdict, dataclass
 from enum import StrEnum
-from time import monotonic
+from time import perf_counter
 
 
 class State(StrEnum):
@@ -40,7 +40,7 @@ class Record:
     def transition(self, state: State, now: float | None = None) -> None:
         if state not in ALLOWED.get(self.state, set()):
             raise ValueError(f"Invalid transition {self.state} to {state}")
-        stamp = monotonic() if now is None else now
+        stamp = perf_counter() if now is None else now
         self.state = state
         if state == State.QUEUED:
             self.queued = stamp
