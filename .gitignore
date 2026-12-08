@@ -12,6 +12,8 @@ build/
 *.key
 *.gguf
 *.part
+*.tmp
+*.temp
 models/
 runtime/
 reports/
